@@ -7,7 +7,7 @@ name: generate
 #       uses: oceanfarm1992-design/imagee/.github/workflows/generate.yml@main
 #       with:
 #         prompt: "a red fox in the snow, photo"
-#         upscale: "2"   # optional: 2 = 1024px, 4 = 2048px
+#         size: "1920x1080"   # optional: final size, e.g. 1920x1080 or 1080x1920
 #     use:
 #       needs: images
 #       runs-on: ubuntu-latest
@@ -44,6 +44,10 @@ on:
       steps:
         default: "1"
         type: string
+      size:
+        description: "Final size, e.g. 1920x1080 (sets width/height/upscale for you)"
+        default: ""
+        type: string
       upscale:
         description: "AI upscale: 1 = off, 2 = 1024px, 3 = 1536px, 4 = 2048px"
         default: "1"
@@ -71,6 +75,10 @@ on:
         type: string
       steps:
         default: "1"
+        type: string
+      size:
+        description: "Final size, e.g. 1920x1080 (sets width/height/upscale for you)"
+        default: ""
         type: string
       upscale:
         description: "AI upscale: 1 = off, 2 = 1024px, 3 = 1536px, 4 = 2048px"
@@ -116,7 +124,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/upscaler
-          key: realesrgan-x4plus-v1
+          key: realesrgan-v2
 
       - name: Install
         run: pip install -r imagee/requirements.txt
@@ -130,6 +138,7 @@ jobs:
           HEIGHT: ${{ inputs.height || '512' }}
           STEPS: ${{ inputs.steps || '1' }}
           UPSCALE: ${{ inputs.upscale || '1' }}
+          SIZE: ${{ inputs.size }}
           OUT_DIR: output
           HF_HUB_DISABLE_TELEMETRY: "1"
           # model restored from cache -> never contact Hugging Face
