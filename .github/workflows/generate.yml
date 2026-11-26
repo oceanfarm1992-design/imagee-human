@@ -17,6 +17,9 @@ name: generate
 #             path: images
 
 on:
+  # weekly run keeps the model cache alive (GitHub drops caches unused for 7 days)
+  schedule:
+    - cron: "0 3 * * 1"
   workflow_dispatch:
     inputs:
       prompt:
