@@ -5,10 +5,43 @@ import os
 import re
 from pathlib import Path
 
+import urllib.request
+
+import numpy as np
 import torch
 from diffusers import StableDiffusionPipeline
+from PIL import Image
 
 MODEL = "IDKiro/sdxs-512-0.9"
+UPSCALER_URL = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
+UPSCALER_PATH = Path(os.path.expanduser("~/.cache/upscaler/RealESRGAN_x4plus.pth"))
+
+
+def load_upscaler():
+    """Real-ESRGAN x4plus (AI upscaler), loaded through spandrel."""
+    from spandrel import ImageModelDescriptor, ModelLoader
+
+    if not UPSCALER_PATH.exists():
+        UPSCALER_PATH.parent.mkdir(parents=True, exist_ok=True)
+        print("downloading Real-ESRGAN weights")
+        urllib.request.urlretrieve(UPSCALER_URL, UPSCALER_PATH)
+    model = ModelLoader().load_from_file(str(UPSCALER_PATH))
+    assert isinstance(model, ImageModelDescriptor)
+    model.eval()
+    return model
+
+
+@torch.no_grad()
+def upscale(model, image: Image.Image, scale: int) -> Image.Image:
+    """Upscale 4x with Real-ESRGAN, then resize to the requested scale."""
+    x = torch.from_numpy(np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0)
+    x = x.permute(2, 0, 1).unsqueeze(0)
+    y = model(x).clamp(0, 1)[0].permute(1, 2, 0).numpy()
+    big = Image.fromarray((y * 255.0).round().astype(np.uint8))
+    target = (image.width * scale, image.height * scale)
+    if big.size != target:
+        big = big.resize(target, Image.LANCZOS)
+    return big
 
 
 def parse_prompts(raw: str) -> list[str]:
@@ -39,6 +72,8 @@ def main() -> None:
     ap.add_argument("--width", type=int, default=int(os.environ.get("WIDTH", "512") or 512))
     ap.add_argument("--height", type=int, default=int(os.environ.get("HEIGHT", "512") or 512))
     ap.add_argument("--steps", type=int, default=int(os.environ.get("STEPS", "1") or 1))
+    ap.add_argument("--upscale", type=int, default=int(os.environ.get("UPSCALE", "1") or 1),
+                    choices=[1, 2, 3, 4], help="1 = off, 2 = 1024px, 4 = 2048px from 512")
     ap.add_argument("--out", default=os.environ.get("OUT_DIR", "output"))
     args = ap.parse_args()
 
@@ -50,6 +85,7 @@ def main() -> None:
     pipe = StableDiffusionPipeline.from_pretrained(MODEL, torch_dtype=torch.float32)
     pipe.set_progress_bar_config(disable=True)
     pipe.to("cpu")
+    upscaler = load_upscaler() if args.upscale > 1 else None
 
     base_seed = args.seed if args.seed >= 0 else int.from_bytes(os.urandom(4), "little")
     manifest = []
@@ -66,10 +102,13 @@ def main() -> None:
                 height=args.height,
                 generator=gen,
             ).images[0]
+            if upscaler is not None:
+                image = upscale(upscaler, image, args.upscale)
             name = f"{pi + 1:03d}-{k + 1:02d}-{slug(prompt)}.png"
             image.save(out / name)
-            manifest.append({"file": name, "prompt": prompt, "seed": seed})
-            print(f"saved {name} (seed {seed})")
+            manifest.append({"file": name, "prompt": prompt, "seed": seed,
+                             "width": image.width, "height": image.height})
+            print(f"saved {name} {image.width}x{image.height} (seed {seed})")
             n += 1
 
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

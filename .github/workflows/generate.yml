@@ -7,6 +7,7 @@ name: generate
 #       uses: oceanfarm1992-design/imagee/.github/workflows/generate.yml@main
 #       with:
 #         prompt: "a red fox in the snow, photo"
+#         upscale: "2"   # optional: 2 = 1024px, 4 = 2048px
 #     use:
 #       needs: images
 #       runs-on: ubuntu-latest
@@ -43,6 +44,11 @@ on:
       steps:
         default: "1"
         type: string
+      upscale:
+        description: "AI upscale: 1 = off, 2 = 1024px, 3 = 1536px, 4 = 2048px"
+        default: "1"
+        type: choice
+        options: ["1", "2", "3", "4"]
       artifact-name:
         default: "images"
         type: string
@@ -64,6 +70,10 @@ on:
         default: "512"
         type: string
       steps:
+        default: "1"
+        type: string
+      upscale:
+        description: "AI upscale: 1 = off, 2 = 1024px, 3 = 1536px, 4 = 2048px"
         default: "1"
         type: string
       artifact-name:
@@ -102,6 +112,12 @@ jobs:
           path: ~/.cache/huggingface
           key: hf-sdxs-512-0.9-v1
 
+      - name: Cache upscaler
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/upscaler
+          key: realesrgan-x4plus-v1
+
       - name: Install
         run: pip install -r imagee/requirements.txt
 
@@ -113,6 +129,7 @@ jobs:
           WIDTH: ${{ inputs.width || '512' }}
           HEIGHT: ${{ inputs.height || '512' }}
           STEPS: ${{ inputs.steps || '1' }}
+          UPSCALE: ${{ inputs.upscale || '1' }}
           OUT_DIR: output
           HF_HUB_DISABLE_TELEMETRY: "1"
           # model restored from cache -> never contact Hugging Face
