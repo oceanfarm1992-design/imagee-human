@@ -1,0 +1,120 @@
+name: generate
+
+# Use from another repo (same run, no tokens needed):
+#
+#   jobs:
+#     images:
+#       uses: oceanfarm1992-design/imagee/.github/workflows/generate.yml@main
+#       with:
+#         prompt: "a red fox in the snow, photo"
+#     use:
+#       needs: images
+#       runs-on: ubuntu-latest
+#       steps:
+#         - uses: actions/download-artifact@v4
+#           with:
+#             name: ${{ needs.images.outputs.artifact }}
+#             path: images
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Prompt (one per line, or a JSON list)"
+        required: true
+        type: string
+      count:
+        description: "Images per prompt"
+        default: "1"
+        type: string
+      seed:
+        description: "Seed (-1 = random)"
+        default: "-1"
+        type: string
+      width:
+        default: "512"
+        type: string
+      height:
+        default: "512"
+        type: string
+      steps:
+        default: "1"
+        type: string
+      artifact-name:
+        default: "images"
+        type: string
+  workflow_call:
+    inputs:
+      prompt:
+        required: true
+        type: string
+      count:
+        default: "1"
+        type: string
+      seed:
+        default: "-1"
+        type: string
+      width:
+        default: "512"
+        type: string
+      height:
+        default: "512"
+        type: string
+      steps:
+        default: "1"
+        type: string
+      artifact-name:
+        default: "images"
+        type: string
+    outputs:
+      artifact:
+        description: "Name of the uploaded artifact holding the PNGs and manifest.json"
+        value: ${{ jobs.generate.outputs.artifact }}
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      artifact: ${{ inputs.artifact-name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: oceanfarm1992-design/imagee
+          path: imagee
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: imagee/requirements.txt
+
+      - name: Cache model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-sdxs-512-0.9-v1
+
+      - name: Install
+        run: pip install -r imagee/requirements.txt
+
+      - name: Generate
+        env:
+          PROMPT: ${{ inputs.prompt }}
+          COUNT: ${{ inputs.count }}
+          SEED: ${{ inputs.seed }}
+          WIDTH: ${{ inputs.width }}
+          HEIGHT: ${{ inputs.height }}
+          STEPS: ${{ inputs.steps }}
+          OUT_DIR: output
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: python imagee/generate.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: output/
+          if-no-files-found: error
