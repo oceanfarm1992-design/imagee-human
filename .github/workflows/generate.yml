@@ -116,7 +116,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/upscaler
-          key: realesrgan-x4plus-v1
+          key: realesrgan-v2
 
       - name: Install
         run: pip install -r imagee/requirements.txt

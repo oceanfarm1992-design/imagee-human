@@ -13,19 +13,25 @@ from diffusers import StableDiffusionPipeline
 from PIL import Image
 
 MODEL = "IDKiro/sdxs-512-0.9"
-UPSCALER_URL = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
-UPSCALER_PATH = Path(os.path.expanduser("~/.cache/upscaler/RealESRGAN_x4plus.pth"))
+RELEASES = "https://github.com/xinntao/Real-ESRGAN/releases/download"
+UPSCALERS = {
+    2: f"{RELEASES}/v0.2.1/RealESRGAN_x2plus.pth",  # native 2x, ~4x faster than x4plus
+    4: f"{RELEASES}/v0.1.0/RealESRGAN_x4plus.pth",  # used for 3x and 4x
+}
+UPSCALER_DIR = Path(os.path.expanduser("~/.cache/upscaler"))
 
 
-def load_upscaler():
-    """Real-ESRGAN x4plus (AI upscaler), loaded through spandrel."""
+def load_upscaler(scale: int):
+    """Real-ESRGAN (AI upscaler), loaded through spandrel."""
     from spandrel import ImageModelDescriptor, ModelLoader
 
-    if not UPSCALER_PATH.exists():
-        UPSCALER_PATH.parent.mkdir(parents=True, exist_ok=True)
-        print("downloading Real-ESRGAN weights")
-        urllib.request.urlretrieve(UPSCALER_URL, UPSCALER_PATH)
-    model = ModelLoader().load_from_file(str(UPSCALER_PATH))
+    url = UPSCALERS[2 if scale == 2 else 4]
+    path = UPSCALER_DIR / url.rsplit("/", 1)[1]
+    if not path.exists():
+        UPSCALER_DIR.mkdir(parents=True, exist_ok=True)
+        print(f"downloading {path.name}")
+        urllib.request.urlretrieve(url, path)
+    model = ModelLoader().load_from_file(str(path))
     assert isinstance(model, ImageModelDescriptor)
     model.eval()
     return model
@@ -33,7 +39,7 @@ def load_upscaler():
 
 @torch.no_grad()
 def upscale(model, image: Image.Image, scale: int) -> Image.Image:
-    """Upscale 4x with Real-ESRGAN, then resize to the requested scale."""
+    """Upscale with Real-ESRGAN, then resize to the requested scale if needed."""
     x = torch.from_numpy(np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0)
     x = x.permute(2, 0, 1).unsqueeze(0)
     y = model(x).clamp(0, 1)[0].permute(1, 2, 0).numpy()
@@ -85,7 +91,7 @@ def main() -> None:
     pipe = StableDiffusionPipeline.from_pretrained(MODEL, torch_dtype=torch.float32)
     pipe.set_progress_bar_config(disable=True)
     pipe.to("cpu")
-    upscaler = load_upscaler() if args.upscale > 1 else None
+    upscaler = load_upscaler(args.upscale) if args.upscale > 1 else None
 
     base_seed = args.seed if args.seed >= 0 else int.from_bytes(os.urandom(4), "little")
     manifest = []
